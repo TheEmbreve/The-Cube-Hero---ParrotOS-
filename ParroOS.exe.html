@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>The Cube Hero - ParrotOS Teste</title>
+<style>
+body{margin:0; overflow:hidden; background:black;}
+canvas{display:block; margin:0 auto; background:black; border:1px solid white;}
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="800" height="600"></canvas>
+<script>
+const canvas=document.getElementById('gameCanvas');
+const ctx=canvas.getContext('2d');
+
+const GRAVITY=0.5;
+let keys={};
+let frame=0;
+
+// ParrotOS
+let parrotOS={
+    x:100,y:500,width:40,height:40,
+    vx:0,vy:0,speed:4,
+    flying:false,flightTime:0,maxFlightTime:5,
+    jumps:0,maxJumps:2,jumpPower:12,
+    dashCooldown:0,hp:250,alive:true,
+    wingFrame:0
+};
+
+// Plataformas
+let platforms=[
+    {x:0,y:580,width:800,height:20},
+    {x:200,y:450,width:150,height:20},
+    {x:450,y:350,width:150,height:20}
+];
+
+// Inimigos
+let enemies=[];
+
+// Bombas
+let bombs=[];
+
+// Eventos
+document.addEventListener('keydown',e=>{ keys[e.key]=true; });
+document.addEventListener('keyup',e=>{ keys[e.key]=false; });
+
+// Spawn inimigo teste com tecla O
+document.addEventListener('keydown',e=>{
+    if(e.key==='o'){
+        enemies.push({x:canvas.width-50,y:500,width:30,height:30,vx:-1.5,vy:0,hp:50,alive:true});
+    }
+});
+
+// Lançar bomba com B
+document.addEventListener('keydown',e=>{
+    if(e.key==='b'){
+        bombs.push({x:parrotOS.x+parrotOS.width/2,y:parrotOS.y+parrotOS.height/2,vx:0,vy:-5,hits:0});
+    }
+});
+
+// Atualização
+function update(){
+    frame++;
+    if(!parrotOS.alive) return;
+
+    // Movimento horizontal
+    if(keys['ArrowLeft']) parrotOS.vx=-parrotOS.speed;
+    else if(keys['ArrowRight']) parrotOS.vx=parrotOS.speed;
+    else parrotOS.vx=0;
+
+    // Dash
+    if(keys['Shift'] && parrotOS.dashCooldown<=0){
+        parrotOS.vx *=3;
+        parrotOS.dashCooldown=60;
+    }
+    if(parrotOS.dashCooldown>0) parrotOS.dashCooldown--;
+
+    // Pulo
+    if(keys['ArrowUp'] && parrotOS.jumps<parrotOS.maxJumps){
+        parrotOS.vy=-parrotOS.jumpPower;
+        parrotOS.jumps++;
+        keys['ArrowUp']=false;
+    }
+
+    // Voo com X
+    if(keys['x'] && parrotOS.flightTime<parrotOS.maxFlightTime){
+        parrotOS.flying=true;
+        parrotOS.flightTime+=1/60;
+        if(keys['ArrowUp']) parrotOS.vy=-parrotOS.speed;
+        else if(keys['ArrowDown']) parrotOS.vy=parrotOS.speed;
+        else parrotOS.vy=0;
+    } else {
+        parrotOS.flying=false;
+    }
+
+    // Gravidade
+    if(!parrotOS.flying) parrotOS.vy+=GRAVITY;
+
+    // Movimento
+    parrotOS.x+=parrotOS.vx;
+    parrotOS.y+=parrotOS.vy;
+
+    // Colisão com plataformas
+    platforms.forEach(p=>{
+        if(parrotOS.x+parrotOS.width>p.x && parrotOS.x<p.x+p.width &&
+           parrotOS.y+parrotOS.height>p.y && parrotOS.y+parrotOS.height<p.y+p.height+parrotOS.vy){
+            parrotOS.y=p.y-parrotOS.height;
+            parrotOS.vy=0;
+            parrotOS.jumps=0;
+            parrotOS.flightTime=0;
+        }
+    });
+
+    // Limites da tela
+    if(parrotOS.x<0) parrotOS.x=0;
+    if(parrotOS.x+parrotOS.width>canvas.width) parrotOS.x=canvas.width-parrotOS.width;
+    if(parrotOS.y+parrotOS.height>canvas.height){ parrotOS.y=canvas.height-parrotOS.height; parrotOS.vy=0; parrotOS.flightTime=0; }
+
+    // Atualiza inimigos
+    enemies.forEach(e=>{
+        if(e.alive){
+            if(parrotOS.x<e.x) e.vx=-1.5;
+            else e.vx=1.5;
+
+            e.vy+=GRAVITY;
+            e.x+=e.vx;
+            e.y+=e.vy;
+
+            platforms.forEach(p=>{
+                if(e.x+e.width>p.x && e.x<p.x+p.width &&
+                   e.y+e.height>p.y && e.y+e.height<p.y+p.height+e.vy){
+                    e.y=p.y-e.height;
+                    e.vy=0;
+                }
+            });
+        }
+    });
+
+    // Atualiza bombas
+    bombs.forEach(b=>{
+        b.y+=b.vy;
+        b.vy+=GRAVITY*0.2;
+
+        enemies.forEach(e=>{
+            if(e.alive && b.hits<3 &&
+               b.x<e.x+e.width && b.x>e.x &&
+               b.y<e.y+e.height && b.y>e.y){
+                   e.hp-=50;
+                   b.hits++;
+                   if(e.hp<=0) e.alive=false;
+            }
+        });
+    });
+    bombs=bombs.filter(b=>b.hits<3 && b.y<canvas.height);
+}
+
+// Desenho
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // HUD
+    ctx.fillStyle='white';
+    ctx.font='20px sans-serif';
+    ctx.fillText('THE CUBE HERO - ParrotOS',10,30);
+    ctx.fillText('HP: '+parrotOS.hp,10,60);
+
+    // Plataformas
+    ctx.fillStyle='black';
+    ctx.strokeStyle='white';
+    platforms.forEach(p=>{ ctx.fillRect(p.x,p.y,p.width,p.height); ctx.strokeRect(p.x,p.y,p.width,p.height); });
+
+    // Player
+    ctx.fillStyle='black';
+    ctx.strokeStyle='lime';
+    ctx.fillRect(parrotOS.x,parrotOS.y,parrotOS.width,parrotOS.height);
+    ctx.strokeRect(parrotOS.x,parrotOS.y,parrotOS.width,parrotOS.height);
+
+    // Asas
+    if(parrotOS.flying){
+        ctx.strokeStyle='lime';
+        ctx.lineWidth=2;
+        ctx.beginPath();
+        let offsetY = Math.sin(parrotOS.wingFrame*Math.PI)*20;
+        ctx.moveTo(parrotOS.x, parrotOS.y+parrotOS.height/2);
+        ctx.lineTo(parrotOS.x-20, parrotOS.y+parrotOS.height/2 - offsetY);
+        ctx.moveTo(parrotOS.x+parrotOS.width, parrotOS.y+parrotOS.height/2);
+        ctx.lineTo(parrotOS.x+parrotOS.width+20, parrotOS.y+parrotOS.height/2 - offsetY);
+        ctx.stroke();
+        parrotOS.wingFrame += 0.2;
+        if(parrotOS.wingFrame>2) parrotOS.wingFrame=0;
+    }
+
+    // Inimigos
+    enemies.forEach(e=>{
+        ctx.fillStyle='black';
+        ctx.strokeStyle='red';
+        ctx.fillRect(e.x,e.y,e.width,e.height);
+        ctx.strokeRect(e.x,e.y,e.width,e.height);
+    });
+
+    // Bombas
+    bombs.forEach(b=>{
+        ctx.fillStyle='orange';
+        ctx.fillRect(b.x-5,b.y-5,10,10);
+    });
+}
+
+// Loop
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
